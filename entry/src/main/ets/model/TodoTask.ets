@@ -17,15 +17,17 @@ export class TodoTask {
   createTime: number;
   reminderTime: number;
   reminderId: number;
+  note: string;
 
   constructor(id: number, title: string, isDone: boolean, createTime: number,
-    reminderTime: number, reminderId: number) {
+    reminderTime: number, reminderId: number, note: string = '') {
     this.id = id;
     this.title = title;
     this.isDone = isDone;
     this.createTime = createTime;
     this.reminderTime = reminderTime;
     this.reminderId = reminderId;
+    this.note = note;
   }
 }
 
@@ -36,6 +38,7 @@ interface TodoTaskRawItem {
   createTime: number;
   reminderTime?: number;
   reminderId?: number;
+  note?: string;
 }
 
 export function parseTodoTasks(rawText: string): TodoTask[] {
@@ -53,8 +56,9 @@ export function parseTodoTasks(rawText: string): TodoTask[] {
           const createTime: number = typeof rawItem.createTime === 'number' ? rawItem.createTime : 0;
           const reminderTime: number = typeof rawItem.reminderTime === 'number' ? rawItem.reminderTime : 0;
           const reminderId: number = typeof rawItem.reminderId === 'number' ? rawItem.reminderId : 0;
+          const note: string = typeof rawItem.note === 'string' ? rawItem.note : '';
           result.push(new TodoTask(rawItem.id, rawItem.title, rawItem.isDone,
-            createTime, reminderTime, reminderId));
+            createTime, reminderTime, reminderId, note));
         }
       }
     }
