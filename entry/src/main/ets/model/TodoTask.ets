@@ -15,12 +15,17 @@ export class TodoTask {
   title: string;
   isDone: boolean;
   createTime: number;
+  reminderTime: number;
+  reminderId: number;
 
-  constructor(id: number, title: string, isDone: boolean, createTime: number) {
+  constructor(id: number, title: string, isDone: boolean, createTime: number,
+    reminderTime: number, reminderId: number) {
     this.id = id;
     this.title = title;
     this.isDone = isDone;
     this.createTime = createTime;
+    this.reminderTime = reminderTime;
+    this.reminderId = reminderId;
   }
 }
 
@@ -29,6 +34,8 @@ interface TodoTaskRawItem {
   title: string;
   isDone: boolean;
   createTime: number;
+  reminderTime?: number;
+  reminderId?: number;
 }
 
 export function parseTodoTasks(rawText: string): TodoTask[] {
@@ -44,7 +51,10 @@ export function parseTodoTasks(rawText: string): TodoTask[] {
         if (typeof rawItem.id === 'number' && typeof rawItem.title === 'string'
           && typeof rawItem.isDone === 'boolean' && rawItem.title.length > 0) {
           const createTime: number = typeof rawItem.createTime === 'number' ? rawItem.createTime : 0;
-          result.push(new TodoTask(rawItem.id, rawItem.title, rawItem.isDone, createTime));
+          const reminderTime: number = typeof rawItem.reminderTime === 'number' ? rawItem.reminderTime : 0;
+          const reminderId: number = typeof rawItem.reminderId === 'number' ? rawItem.reminderId : 0;
+          result.push(new TodoTask(rawItem.id, rawItem.title, rawItem.isDone,
+            createTime, reminderTime, reminderId));
         }
       }
     }
@@ -63,4 +73,17 @@ export function nextTodoId(taskList: TodoTask[]): number {
     }
   }
   return maxId + 1;
+}
+
+function padTwoDigits(value: number): string {
+  if (value < 10) {
+    return `0${value}`;
+  }
+  return `${value}`;
+}
+
+export function formatReminderTime(timeMs: number): string {
+  const targetDate = new Date(timeMs);
+  return `${targetDate.getMonth() + 1}月${targetDate.getDate()}日 `
+    + `${padTwoDigits(targetDate.getHours())}:${padTwoDigits(targetDate.getMinutes())}`;
 }
