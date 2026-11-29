@@ -1,18 +1,14 @@
 import { preferences } from '@kit.ArkData';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { notificationManager } from '@kit.NotificationKit';
-import { reminderAgentManager } from '@kit.BackgroundTasksKit';
-import { common } from '@kit.AbilityKit';
 import { TodoTask, TodoFilter, parseTodoTasks, nextTodoId, formatReminderTime } from '../model/TodoTask';
 import { AppContextHolder } from '../common/AppContextHolder';
+import { CalendarReminderHelper } from '../common/CalendarReminderHelper';
 
 const LOG_DOMAIN: number = 0xD100;
 const LOG_TAG: string = 'TodoIndex';
 const PREFERENCES_NAME: string = 'daiban_store';
 const KEY_TODO_TASKS: string = 'todo_tasks';
-const BUNDLE_NAME: string = 'com.naigai.daiban';
-const ENTRY_ABILITY_NAME: string = 'EntryAbility';
 const BRAND_COLOR: string = '#007DFF';
 const DELETE_COLOR: string = '#E84026';
 
@@ -63,7 +59,9 @@ struct Index {
   private dataPreferences: preferences.Preferences | null = null;
 
   aboutToAppear(): void {
-    this.loadTasks();
+    this.loadTasks().then((): void => {
+      this.repairCalendarReminders();
+    });
   }
 
   private async loadTasks(): Promise<void> {
@@ -203,56 +201,52 @@ struct Index {
     this.persistTasks();
   }
 
-  private async scheduleReminderForTask(task: TodoTask): Promise<void> {
-    if (task.reminderTime <= Date.now()) {
+  private async repairCalendarReminders(): Promise<void> {
+    const context = AppContextHolder.getContext();
+    if (context === null) {
       return;
     }
-    const reminderId: number = await this.publishTaskReminder(task);
-    if (reminderId > 0) {
-      task.reminderId = reminderId;
+    let repairedCount = 0;
+    for (let index = 0; index < this.taskList.length; index++) {
+      const task: TodoTask = this.taskList[index];
+      if (task.isDone || task.reminderTime <= Date.now() || task.reminderId > 0) {
+        continue;
+      }
+      const eventId: number = await CalendarReminderHelper.addReminder(context, task.title, task.reminderTime);
+      if (eventId > 0) {
+        task.reminderId = eventId;
+        repairedCount++;
+      } else {
+        break;
+      }
+    }
+    if (repairedCount > 0) {
       this.persistTasks();
     }
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'repair calendar reminders done, count: %{public}d', repairedCount);
   }
 
-  private async publishTaskReminder(task: TodoTask): Promise<number> {
-    try {
-      const notificationEnabled: boolean = await notificationManager.isNotificationEnabled();
-      if (!notificationEnabled) {
-        const abilityContext: common.UIAbilityContext | null = AppContextHolder.getContext();
-        if (abilityContext !== null) {
-          await notificationManager.requestEnableNotification(abilityContext);
-        }
-      }
-      const targetDate = new Date(task.reminderTime);
-      const calendarReminder: reminderAgentManager.ReminderRequestCalendar = {
-        reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_CALENDAR,
-        dateTime: {
-          year: targetDate.getFullYear(),
-          month: targetDate.getMonth() + 1,
-          day: targetDate.getDate(),
-          hour: targetDate.getHours(),
-          minute: targetDate.getMinutes()
-        },
-        actionButton: [{
-          title: '关闭',
-          type: reminderAgentManager.ActionButtonType.ACTION_BUTTON_TYPE_CLOSE
-        }],
-        wantAgent: {
-          pkgName: BUNDLE_NAME,
-          abilityName: ENTRY_ABILITY_NAME
-        },
-        title: '待办提醒',
-        content: task.title,
-        notificationId: task.id,
-        slotType: notificationManager.SlotType.CONTENT_INFORMATION
-      };
-      const reminderId: number = await reminderAgentManager.publishReminder(calendarReminder);
-      hilog.info(LOG_DOMAIN, LOG_TAG, 'publish reminder success, id: %{public}d', reminderId);
-      return reminderId;
-    } catch (error) {
-      const err = error as BusinessError;
-      hilog.error(LOG_DOMAIN, LOG_TAG, 'publish reminder failed: %{public}s', err.message ?? '');
-      return 0;
+  private async scheduleReminderForTask(task: TodoTask): Promise<void> {
+    if (task.reminderTime <= Date.now()) {
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'skip scheduling: reminder time already passed, task id: %{public}d', task.id);
+      return;
+    }
+    const context = AppContextHolder.getContext();
+    if (context === null) {
+      return;
+    }
+    const granted: boolean = await CalendarReminderHelper.requestPermissions(context);
+    if (!granted) {
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'calendar permission denied, task id: %{public}d', task.id);
+      this.getUIContext().getPromptAction().showToast({ message: '需要日历权限才能设置提醒' });
+      return;
+    }
+    const eventId: number = await CalendarReminderHelper.addReminder(context, task.title, task.reminderTime);
+    if (eventId > 0) {
+      task.reminderId = eventId;
+      this.persistTasks();
+    } else {
+      this.getUIContext().getPromptAction().showToast({ message: '提醒设置失败，请稍后重试' });
     }
   }
 
@@ -260,12 +254,12 @@ struct Index {
     if (task.reminderId <= 0) {
       return;
     }
-    const reminderIdToCancel: number = task.reminderId;
-    reminderAgentManager.cancelReminder(reminderIdToCancel).then((): void => {
-      hilog.info(LOG_DOMAIN, LOG_TAG, 'cancel reminder success, id: %{public}d', reminderIdToCancel);
-    }).catch((error: BusinessError) => {
-      hilog.error(LOG_DOMAIN, LOG_TAG, 'cancel reminder failed: %{public}s', error.message ?? '');
-    });
+    const context = AppContextHolder.getContext();
+    if (context === null) {
+      return;
+    }
+    const eventId: number = task.reminderId;
+    CalendarReminderHelper.removeReminder(context, eventId);
   }
 
   private showReminderDateTimePicker(): void {

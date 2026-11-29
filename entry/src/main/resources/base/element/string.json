@@ -11,6 +11,14 @@
     {
       "name": "EntryAbility_label",
       "value": "待办事项"
+    },
+    {
+      "name": "read_calendar_reason",
+      "value": "读取日历日程，用于管理您设置的待办提醒"
+    },
+    {
+      "name": "write_calendar_reason",
+      "value": "写入日历日程，在您设定的提醒时间发出提醒通知"
     }
   ]
 }
