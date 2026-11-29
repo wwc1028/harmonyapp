@@ -1,42 +1,56 @@
 {
-  "app": {
-    "signingConfigs": [],
-    "products": [
+  app: {
+    signingConfigs: [
       {
-        "name": "default",
-        "signingConfig": "default",
-        "targetSdkVersion": "26.0.0",
-        "compatibleSdkVersion": "6.1.1(24)",
-        "runtimeOS": "HarmonyOS",
-        "buildOption": {
-          "strictMode": {
-            "caseSensitiveCheck": true,
-            "useNormalizedOHMUrl": true
-          }
-        }
-      }
+        name: 'default',
+        type: 'HarmonyOS',
+        material: {
+          certpath: 'C:\\Users\\33755\\.ohos\\config\\default_daiban_RI0i375E8AAToE1raQ0ow5DUmqiUsPJRNqkiVDLV7I=.cer',
+          keyAlias: 'debugKey',
+          keyPassword: '0000001b7a6245e973e73adbcecf577a5c2debeba001d2ab3e4d1867547873fcc7c07e80fe1c61c47c3af2',
+          profile: 'C:\\Users\\33755\\.ohos\\config\\default_daiban_RI0i375E8AAToE1raQ0ow5DUmqiUsPJRNqkiVDLV7I=.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: 'C:\\Users\\33755\\.ohos\\config\\default_daiban_RI0i375E8AAToE1raQ0ow5DUmqiUsPJRNqkiVDLV7I=.p12',
+          storePassword: '0000001b7a6245e973e73adbcecf577a5c2debeba001d2ab3e4d1867547873fcc7c07e80fe1c61c47c3af2',
+        },
+      },
     ],
-    "buildModeSet": [
+    products: [
       {
-        "name": "debug",
+        name: 'default',
+        signingConfig: 'default',
+        targetSdkVersion: '26.0.0',
+        compatibleSdkVersion: '6.1.1(24)',
+        runtimeOS: 'HarmonyOS',
+        buildOption: {
+          strictMode: {
+            caseSensitiveCheck: true,
+            useNormalizedOHMUrl: true,
+          },
+        },
+      },
+    ],
+    buildModeSet: [
+      {
+        name: 'debug',
       },
       {
-        "name": "release"
-      }
-    ]
+        name: 'release',
+      },
+    ],
   },
-  "modules": [
+  modules: [
     {
-      "name": "entry",
-      "srcPath": "./entry",
-      "targets": [
+      name: 'entry',
+      srcPath: './entry',
+      targets: [
         {
-          "name": "default",
-          "applyToProducts": [
-            "default"
-          ]
-        }
-      ]
-    }
-  ]
+          name: 'default',
+          applyToProducts: [
+            'default',
+          ],
+        },
+      ],
+    },
+  ],
 }
