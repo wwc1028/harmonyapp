@@ -1,0 +1,9 @@
+{
+  "routerMap": [
+    {
+      "name": "todoDetail",
+      "pageSourceFile": "src/main/ets/pages/TodoDetail.ets",
+      "buildFunction": "todoDetailBuilder"
+    }
+  ]
+}

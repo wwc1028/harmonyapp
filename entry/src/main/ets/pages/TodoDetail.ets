@@ -1,0 +1,295 @@
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { TodoTask, formatReminderTime } from '../model/TodoTask';
+import { TodoStore } from '../common/TodoStore';
+
+const LOG_DOMAIN: number = 0xD100;
+const LOG_TAG: string = 'TodoDetail';
+const BRAND_COLOR: string = '#007DFF';
+const DELETE_COLOR: string = '#E84026';
+
+@Builder
+export function todoDetailBuilder(): void {
+  TodoDetail()
+}
+
+@Component
+struct TodoDetail {
+  @StorageLink('todo_task_list') taskList: TodoTask[] = [];
+  @State taskLoaded: boolean = false;
+  @State taskTitle: string = '';
+  @State taskDone: boolean = false;
+  @State taskCreateTime: number = 0;
+  @State noteText: string = '';
+  @State reminderTime: number = 0;
+  private taskId: number = -1;
+  private reminderId: number = 0;
+  navPathStack: NavPathStack = new NavPathStack();
+
+  private loadTaskFromStore(): boolean {
+    for (let index = 0; index < this.taskList.length; index++) {
+      const current: TodoTask = this.taskList[index];
+      if (current.id === this.taskId) {
+        this.taskTitle = current.title;
+        this.taskDone = current.isDone;
+        this.taskCreateTime = current.createTime;
+        this.noteText = current.note;
+        this.reminderTime = current.reminderTime;
+        this.reminderId = current.reminderId;
+        this.taskLoaded = true;
+        return true;
+      }
+    }
+    this.taskLoaded = false;
+    return false;
+  }
+
+  private showReminderPicker(): void {
+    const nowDate = new Date();
+    const selectedDate = new Date(this.reminderTime > 0 ? this.reminderTime : nowDate.getTime());
+    this.getUIContext().showDatePickerDialog({
+      start: new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()),
+      end: new Date(nowDate.getFullYear() + 3, 11, 31),
+      selected: selectedDate,
+      showTime: true,
+      useMilitaryTime: true,
+      onDateAccept: (value: Date) => {
+        this.reminderTime = value.getTime();
+      }
+    });
+  }
+
+  private saveChanges(): void {
+    let oldTask: TodoTask | null = null;
+    let newTask: TodoTask | null = null;
+    const updatedList: TodoTask[] = [];
+    for (let index = 0; index < this.taskList.length; index++) {
+      const current: TodoTask = this.taskList[index];
+      if (current.id === this.taskId) {
+        oldTask = current;
+        newTask = new TodoTask(current.id, current.title, current.isDone, current.createTime,
+          this.reminderTime, current.reminderId, this.noteText.trim());
+        updatedList.push(newTask);
+      } else {
+        updatedList.push(current);
+      }
+    }
+    if (oldTask === null || newTask === null) {
+      this.navPathStack.pop();
+      return;
+    }
+    this.taskList = updatedList;
+    TodoStore.persistTasks(updatedList);
+    this.applyReminderChange(oldTask, newTask);
+    this.navPathStack.pop();
+  }
+
+  private applyReminderChange(oldTask: TodoTask, newTask: TodoTask): void {
+    if (newTask.reminderTime === oldTask.reminderTime) {
+      return;
+    }
+    TodoStore.cancelReminder(oldTask);
+    newTask.reminderId = 0;
+    if (newTask.isDone || newTask.reminderTime <= Date.now()) {
+      TodoStore.persistTasks(this.taskList);
+      return;
+    }
+    const promptAction = this.getUIContext().getPromptAction();
+    TodoStore.scheduleReminder(newTask).then((eventId: number) => {
+      if (eventId > 0) {
+        newTask.reminderId = eventId;
+      }
+      TodoStore.persistTasks(this.taskList);
+      if (eventId === -1) {
+        promptAction.showToast({ message: '需要日历权限才能设置提醒' });
+      } else if (eventId <= 0 && eventId !== -2) {
+        promptAction.showToast({ message: '提醒设置失败，请稍后重试' });
+      }
+    }).catch((error: BusinessError) => {
+      hilog.error(LOG_DOMAIN, LOG_TAG, 'schedule reminder failed: %{public}s', error.message ?? '');
+    });
+  }
+
+  @Builder
+  SectionLabelBuilder(sectionTitle: string) {
+    Text(sectionTitle)
+      .fontSize(15)
+      .fontWeight(FontWeight.Medium)
+      .fontColor($r('sys.color.ohos_id_color_text_primary'))
+  }
+
+  @Builder
+  TitleCardBuilder() {
+    Column({ space: 8 }) {
+      Text(this.taskDone ? '已完成' : '进行中')
+        .fontSize(12)
+        .fontColor(this.taskDone ? $r('sys.color.ohos_id_color_text_hint') : BRAND_COLOR)
+        .padding({ left: 10, right: 10, top: 3, bottom: 3 })
+        .borderRadius(10)
+        .backgroundColor(this.taskDone ? $r('sys.color.ohos_id_color_sub_background') : '#1A007DFF')
+      if (this.taskDone) {
+        Text(this.taskTitle)
+          .fontSize(22)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('sys.color.ohos_id_color_text_hint'))
+          .decoration({
+            type: TextDecorationType.LineThrough,
+            color: $r('sys.color.ohos_id_color_text_hint')
+          })
+      } else {
+        Text(this.taskTitle)
+          .fontSize(22)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('sys.color.ohos_id_color_text_primary'))
+      }
+      if (this.taskCreateTime > 0) {
+        Text(`创建于 ${formatReminderTime(this.taskCreateTime)}`)
+          .fontSize(13)
+          .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(16)
+    .borderRadius(12)
+    .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+  }
+
+  @Builder
+  NoteCardBuilder() {
+    Column({ space: 10 }) {
+      this.SectionLabelBuilder('备注')
+      TextArea({ text: this.noteText, placeholder: '输入备注内容（可选）' })
+        .height(110)
+        .maxLength(200)
+        .fontSize(15)
+        .fontColor($r('sys.color.ohos_id_color_text_primary'))
+        .placeholderColor($r('sys.color.ohos_id_color_text_hint'))
+        .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+        .borderRadius(10)
+        .onChange((value: string) => {
+          this.noteText = value;
+        })
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(16)
+    .borderRadius(12)
+    .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+  }
+
+  @Builder
+  ReminderCardBuilder() {
+    Column({ space: 10 }) {
+      this.SectionLabelBuilder('提醒时间')
+      if (this.reminderTime > 0) {
+        Row({ space: 8 }) {
+          SymbolGlyph($r('sys.symbol.clock'))
+            .fontSize(18)
+            .fontColor([BRAND_COLOR])
+          Text(formatReminderTime(this.reminderTime))
+            .fontSize(16)
+            .fontColor(BRAND_COLOR)
+            .layoutWeight(1)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+      } else {
+        Row({ space: 8 }) {
+          SymbolGlyph($r('sys.symbol.clock'))
+            .fontSize(18)
+            .fontColor([$r('sys.color.ohos_id_color_text_hint')])
+          Text('未设置提醒')
+            .fontSize(16)
+            .fontColor($r('sys.color.ohos_id_color_text_hint'))
+            .layoutWeight(1)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+      }
+      Row({ space: 10 }) {
+        Button(this.reminderTime > 0 ? '修改时间' : '设置提醒时间')
+          .layoutWeight(1)
+          .height(38)
+          .fontSize(14)
+          .fontColor(Color.White)
+          .backgroundColor(BRAND_COLOR)
+          .onClick(() => {
+            this.showReminderPicker();
+          })
+        if (this.reminderTime > 0) {
+          Button('移除提醒')
+            .layoutWeight(1)
+            .height(38)
+            .fontSize(14)
+            .fontColor(DELETE_COLOR)
+            .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+            .onClick(() => {
+              this.reminderTime = 0;
+            })
+        }
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(16)
+    .borderRadius(12)
+    .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+  }
+
+  build() {
+    NavDestination() {
+      if (this.taskLoaded) {
+        Scroll() {
+          Column({ space: 14 }) {
+            this.TitleCardBuilder()
+            this.NoteCardBuilder()
+            this.ReminderCardBuilder()
+            Button('保存修改')
+              .width('100%')
+              .height(46)
+              .fontSize(16)
+              .fontColor(Color.White)
+              .backgroundColor(BRAND_COLOR)
+              .margin({ top: 6 })
+              .onClick(() => {
+                this.saveChanges();
+              })
+          }
+          .width('100%')
+          .padding(20)
+        }
+        .width('100%')
+        .height('100%')
+        .align(Alignment.Top)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+      } else {
+        Column({ space: 12 }) {
+          SymbolGlyph($r('sys.symbol.exclamationmark_circle'))
+            .fontSize(56)
+            .fontColor([$r('sys.color.ohos_id_color_text_hint')])
+          Text('待办不存在或已被删除')
+            .fontSize(15)
+            .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+      }
+    }
+    .title('待办详情')
+    .backgroundColor($r('sys.color.ohos_id_color_background'))
+    .onReady((ctx: NavDestinationContext) => {
+      this.navPathStack = ctx.pathStack;
+      const routeParam: number = ctx.pathInfo.param as number;
+      if (routeParam >= 0) {
+        this.taskId = routeParam;
+      }
+      if (!this.loadTaskFromStore()) {
+        this.getUIContext().getPromptAction().showToast({ message: '待办不存在或已被删除' });
+      }
+    })
+  }
+}

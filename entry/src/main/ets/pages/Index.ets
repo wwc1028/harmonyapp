@@ -1,14 +1,11 @@
-import { preferences } from '@kit.ArkData';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { BusinessError } from '@kit.BasicServicesKit';
-import { TodoTask, TodoFilter, parseTodoTasks, nextTodoId, formatReminderTime } from '../model/TodoTask';
+import { TodoTask, TodoFilter, nextTodoId, formatReminderTime } from '../model/TodoTask';
 import { AppContextHolder } from '../common/AppContextHolder';
 import { CalendarReminderHelper } from '../common/CalendarReminderHelper';
+import { TodoStore } from '../common/TodoStore';
 
 const LOG_DOMAIN: number = 0xD100;
 const LOG_TAG: string = 'TodoIndex';
-const PREFERENCES_NAME: string = 'daiban_store';
-const KEY_TODO_TASKS: string = 'todo_tasks';
 const BRAND_COLOR: string = '#007DFF';
 const DELETE_COLOR: string = '#E84026';
 
@@ -111,7 +108,7 @@ struct NoteEditDialog {
 @Entry
 @Component
 struct Index {
-  @State taskList: TodoTask[] = [];
+  @StorageLink('todo_task_list') @Watch('onTaskListChanged') taskList: TodoTask[] = [];
   @State visibleTasks: TodoTask[] = [];
   @State inputText: string = '';
   @State filterType: TodoFilter = TodoFilter.ALL;
@@ -122,7 +119,7 @@ struct Index {
   @State noteDialogText: string = '';
   private noteEditingTaskId: number = -1;
   private noteDialogBackup: string = '';
-  private dataPreferences: preferences.Preferences | null = null;
+  navPathStack: NavPathStack = new NavPathStack();
   noteDialogController: CustomDialogController = new CustomDialogController({
     builder: NoteEditDialog({
       noteText: this.noteDialogText,
@@ -144,36 +141,16 @@ struct Index {
   }
 
   private async loadTasks(): Promise<void> {
-    try {
-      const appContext = this.getUIContext().getHostContext();
-      if (appContext === undefined) {
-        return;
-      }
-      const prefInstance: preferences.Preferences =
-        await preferences.getPreferences(appContext, PREFERENCES_NAME);
-      this.dataPreferences = prefInstance;
-      const storedValue = await prefInstance.get(KEY_TODO_TASKS, '');
-      if (typeof storedValue === 'string') {
-        this.taskList = parseTodoTasks(storedValue);
-        this.refreshView();
-      }
-    } catch (error) {
-      const err = error as BusinessError;
-      hilog.error(LOG_DOMAIN, LOG_TAG, 'load tasks failed: %{public}s', err.message ?? '');
-    }
+    this.taskList = await TodoStore.loadTasks();
+    this.refreshView();
   }
 
   private persistTasks(): void {
-    const prefInstance = this.dataPreferences;
-    if (prefInstance === null) {
-      return;
-    }
-    const rawText: string = JSON.stringify(this.taskList);
-    prefInstance.put(KEY_TODO_TASKS, rawText).then((): Promise<void> => {
-      return prefInstance.flush();
-    }).catch((error: BusinessError) => {
-      hilog.error(LOG_DOMAIN, LOG_TAG, 'persist tasks failed: %{public}s', error.message ?? '');
-    });
+    TodoStore.persistTasks(this.taskList);
+  }
+
+  private onTaskListChanged(): void {
+    this.refreshView();
   }
 
   private refreshView(): void {
@@ -307,39 +284,19 @@ struct Index {
   }
 
   private async scheduleReminderForTask(task: TodoTask): Promise<void> {
-    if (task.reminderTime <= Date.now()) {
-      hilog.info(LOG_DOMAIN, LOG_TAG, 'skip scheduling: reminder time already passed, task id: %{public}d', task.id);
-      return;
-    }
-    const context = AppContextHolder.getContext();
-    if (context === null) {
-      return;
-    }
-    const granted: boolean = await CalendarReminderHelper.requestPermissions(context);
-    if (!granted) {
-      hilog.info(LOG_DOMAIN, LOG_TAG, 'calendar permission denied, task id: %{public}d', task.id);
-      this.getUIContext().getPromptAction().showToast({ message: '需要日历权限才能设置提醒' });
-      return;
-    }
-    const eventId: number = await CalendarReminderHelper.addReminder(context, task.title, task.reminderTime);
+    const eventId: number = await TodoStore.scheduleReminder(task);
     if (eventId > 0) {
       task.reminderId = eventId;
       this.persistTasks();
-    } else {
+    } else if (eventId === -1) {
+      this.getUIContext().getPromptAction().showToast({ message: '需要日历权限才能设置提醒' });
+    } else if (eventId !== -2) {
       this.getUIContext().getPromptAction().showToast({ message: '提醒设置失败，请稍后重试' });
     }
   }
 
   private cancelTaskReminder(task: TodoTask): void {
-    if (task.reminderId <= 0) {
-      return;
-    }
-    const context = AppContextHolder.getContext();
-    if (context === null) {
-      return;
-    }
-    const eventId: number = task.reminderId;
-    CalendarReminderHelper.removeReminder(context, eventId);
+    TodoStore.cancelReminder(task);
   }
 
   private showReminderDateTimePicker(): void {
@@ -453,7 +410,7 @@ struct Index {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
       .onClick(() => {
-        this.openNoteDialog(task.id);
+        this.navPathStack.pushPathByName('todoDetail', task.id);
       })
     }
     .width('100%')
@@ -506,7 +463,8 @@ struct Index {
   }
 
   build() {
-    Column() {
+    Navigation(this.navPathStack) {
+      Column() {
       Column({ space: 4 }) {
         Text('待办事项')
           .fontSize(28)
@@ -682,6 +640,11 @@ struct Index {
         .edgeEffect(EdgeEffect.Spring)
       }
     }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('sys.color.ohos_id_color_background'))
+    }
+    .hideTitleBar(true)
     .width('100%')
     .height('100%')
     .backgroundColor($r('sys.color.ohos_id_color_background'))
