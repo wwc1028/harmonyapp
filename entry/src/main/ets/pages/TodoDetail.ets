@@ -59,33 +59,57 @@ struct TodoDetail {
     });
   }
 
+  private findTaskById(): TodoTask | null {
+    for (let index = 0; index < this.taskList.length; index++) {
+      if (this.taskList[index].id === this.taskId) {
+        return this.taskList[index];
+      }
+    }
+    return null;
+  }
+
   private saveChanges(): void {
-    let oldTask: TodoTask | null = null;
-    let newTask: TodoTask | null = null;
+    const oldTask: TodoTask | null = this.findTaskById();
+    if (oldTask === null) {
+      this.navPathStack.pop();
+      return;
+    }
+    if (oldTask.isDone && this.reminderTime > Date.now() && this.reminderTime !== oldTask.reminderTime) {
+      this.applyChanges(oldTask, true);
+      return;
+    }
+    this.applyChanges(oldTask, false);
+  }
+
+  private applyChanges(oldTask: TodoTask, restartTask: boolean): void {
+    const newDone: boolean = restartTask ? false : oldTask.isDone;
     const updatedList: TodoTask[] = [];
+    let newTask: TodoTask | null = null;
     for (let index = 0; index < this.taskList.length; index++) {
       const current: TodoTask = this.taskList[index];
       if (current.id === this.taskId) {
-        oldTask = current;
-        newTask = new TodoTask(current.id, current.title, current.isDone, current.createTime,
+        newTask = new TodoTask(current.id, current.title, newDone, current.createTime,
           this.reminderTime, current.reminderId, this.noteText.trim());
         updatedList.push(newTask);
       } else {
         updatedList.push(current);
       }
     }
-    if (oldTask === null || newTask === null) {
+    if (newTask === null) {
       this.navPathStack.pop();
       return;
     }
     this.taskList = updatedList;
     TodoStore.persistTasks(updatedList);
-    this.applyReminderChange(oldTask, newTask);
+    this.applyReminderChange(oldTask, newTask, restartTask);
+    if (restartTask) {
+      this.getUIContext().getPromptAction().showToast({ message: '待办已重新开始' });
+    }
     this.navPathStack.pop();
   }
 
-  private applyReminderChange(oldTask: TodoTask, newTask: TodoTask): void {
-    if (newTask.reminderTime === oldTask.reminderTime) {
+  private applyReminderChange(oldTask: TodoTask, newTask: TodoTask, restartTask: boolean): void {
+    if (newTask.reminderTime === oldTask.reminderTime && !restartTask) {
       return;
     }
     TodoStore.cancelReminder(oldTask);
