@@ -4,6 +4,11 @@
       "name": "todoDetail",
       "pageSourceFile": "src/main/ets/pages/TodoDetail.ets",
       "buildFunction": "todoDetailBuilder"
+    },
+    {
+      "name": "todoCreate",
+      "pageSourceFile": "src/main/ets/pages/TodoCreate.ets",
+      "buildFunction": "todoCreateBuilder"
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { TodoTask, TodoFilter, nextTodoId, formatReminderTime } from '../model/TodoTask';
+import { TodoTask, TodoFilter, formatReminderTime } from '../model/TodoTask';
 import { AppContextHolder } from '../common/AppContextHolder';
 import { CalendarReminderHelper } from '../common/CalendarReminderHelper';
 import { TodoStore } from '../common/TodoStore';
@@ -43,97 +43,17 @@ struct TodoFilterChip {
   }
 }
 
-@CustomDialog
-struct NoteEditDialog {
-  controller?: CustomDialogController;
-  @Link noteText: string;
-  onConfirmed: () => void = () => {};
-  onCanceled: () => void = () => {};
-
-  build() {
-    Column({ space: 16 }) {
-      Text('备注')
-        .fontSize(18)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('sys.color.ohos_id_color_text_primary'))
-      TextArea({ text: this.noteText, placeholder: '输入备注内容（可选）' })
-        .height(110)
-        .maxLength(200)
-        .fontSize(15)
-        .fontColor($r('sys.color.ohos_id_color_text_primary'))
-        .placeholderColor($r('sys.color.ohos_id_color_text_hint'))
-        .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
-        .borderRadius(10)
-        .onChange((value: string) => {
-          this.noteText = value;
-        })
-      Row({ space: 10 }) {
-        Button('取消')
-          .layoutWeight(1)
-          .height(38)
-          .fontSize(14)
-          .fontColor($r('sys.color.ohos_id_color_text_secondary'))
-          .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
-          .onClick(() => {
-            this.onCanceled();
-            this.controller?.close();
-          })
-        Button('清除')
-          .layoutWeight(1)
-          .height(38)
-          .fontSize(14)
-          .fontColor(DELETE_COLOR)
-          .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
-          .onClick(() => {
-            this.noteText = '';
-          })
-        Button('确定')
-          .layoutWeight(1)
-          .height(38)
-          .fontSize(14)
-          .fontColor(Color.White)
-          .backgroundColor(BRAND_COLOR)
-          .onClick(() => {
-            this.onConfirmed();
-            this.controller?.close();
-          })
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .padding(20)
-  }
-}
 
 @Entry
 @Component
 struct Index {
   @StorageLink('todo_task_list') @Watch('onTaskListChanged') taskList: TodoTask[] = [];
   @State visibleTasks: TodoTask[] = [];
-  @State inputText: string = '';
   @State filterType: TodoFilter = TodoFilter.ALL;
   @State pendingCount: number = 0;
   @State doneCount: number = 0;
-  @State newTaskReminderTime: number = 0;
-  @State newTaskNote: string = '';
-  @State noteDialogText: string = '';
-  private noteEditingTaskId: number = -1;
-  private noteDialogBackup: string = '';
   private listScroller: Scroller = new Scroller();
   navPathStack: NavPathStack = new NavPathStack();
-  noteDialogController: CustomDialogController = new CustomDialogController({
-    builder: NoteEditDialog({
-      noteText: this.noteDialogText,
-      onConfirmed: (): void => {
-        this.onNoteDialogConfirm();
-      },
-      onCanceled: (): void => {
-        this.onNoteDialogCancel();
-      }
-    }),
-    autoCancel: false,
-    alignment: DialogAlignment.Center
-  });
 
   aboutToAppear(): void {
     this.loadTasks().then((): void => {
@@ -184,28 +104,6 @@ struct Index {
     }
     this.filterType = filter;
     this.refreshView();
-  }
-
-  private addTask(): void {
-    const trimmedTitle: string = this.inputText.trim();
-    if (trimmedTitle.length === 0) {
-      return;
-    }
-    const reminderTime: number = this.newTaskReminderTime;
-    const newTask: TodoTask = new TodoTask(nextTodoId(this.taskList), trimmedTitle, false,
-      Date.now(), reminderTime, 0, this.newTaskNote);
-    const updatedList: TodoTask[] = [];
-    updatedList.push(newTask);
-    for (let index = 0; index < this.taskList.length; index++) {
-      updatedList.push(this.taskList[index]);
-    }
-    this.taskList = updatedList;
-    this.inputText = '';
-    this.newTaskReminderTime = 0;
-    this.newTaskNote = '';
-    this.refreshView();
-    this.persistTasks();
-    this.scheduleReminderForTask(newTask);
   }
 
   private toggleTask(task: TodoTask): void {
@@ -314,65 +212,6 @@ struct Index {
     TodoStore.cancelReminder(task);
   }
 
-  private showReminderDateTimePicker(): void {
-    const nowDate = new Date();
-    const selectedDate = new Date(this.newTaskReminderTime > 0 ? this.newTaskReminderTime : nowDate.getTime());
-    this.getUIContext().showDatePickerDialog({
-      start: new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()),
-      end: new Date(nowDate.getFullYear() + 3, 11, 31),
-      selected: selectedDate,
-      showTime: true,
-      useMilitaryTime: true,
-      onDateAccept: (value: Date) => {
-        this.newTaskReminderTime = value.getTime();
-      }
-    });
-  }
-
-  private openNoteDialog(taskId: number): void {
-    let initialNote: string = '';
-    if (taskId >= 0) {
-      for (let index = 0; index < this.taskList.length; index++) {
-        if (this.taskList[index].id === taskId) {
-          initialNote = this.taskList[index].note;
-          break;
-        }
-      }
-    } else {
-      initialNote = this.newTaskNote;
-    }
-    this.noteEditingTaskId = taskId;
-    this.noteDialogText = initialNote;
-    this.noteDialogBackup = initialNote;
-    this.noteDialogController.open();
-  }
-
-  private onNoteDialogConfirm(): void {
-    const trimmedNote: string = this.noteDialogText.trim();
-    if (this.noteEditingTaskId >= 0) {
-      const updatedList: TodoTask[] = [];
-      for (let index = 0; index < this.taskList.length; index++) {
-        const current: TodoTask = this.taskList[index];
-        if (current.id === this.noteEditingTaskId) {
-          updatedList.push(new TodoTask(current.id, current.title, current.isDone,
-            current.createTime, current.reminderTime, current.reminderId, trimmedNote));
-        } else {
-          updatedList.push(current);
-        }
-      }
-      this.taskList = updatedList;
-      this.refreshView();
-      this.persistTasks();
-    } else {
-      this.newTaskNote = trimmedNote;
-    }
-    this.noteDialogText = trimmedNote;
-  }
-
-  private onNoteDialogCancel(): void {
-    this.noteDialogText = this.noteDialogBackup;
-  }
-
   @Builder
   TodoItemRowBuilder(task: TodoTask) {
     Row({ space: 12 }) {
@@ -463,7 +302,7 @@ struct Index {
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('sys.color.ohos_id_color_text_secondary'))
-        Text('在上方输入框中添加你的第一个待办吧')
+        Text('点击右上角 + 添加你的第一个待办吧')
           .fontSize(14)
           .fontColor($r('sys.color.ohos_id_color_text_hint'))
       } else {
@@ -480,33 +319,19 @@ struct Index {
   build() {
     Navigation(this.navPathStack) {
       Column() {
-      Column({ space: 4 }) {
-        Text('待办事项')
-          .fontSize(28)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
-        Text(`共 ${this.taskList.length} 项 · 待完成 ${this.pendingCount} 项`)
-          .fontSize(14)
-          .fontColor($r('sys.color.ohos_id_color_text_secondary'))
-      }
-      .width('100%')
-      .alignItems(HorizontalAlign.Start)
-      .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+      Row() {
+        Column({ space: 4 }) {
+          Text('待办事项')
+            .fontSize(28)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('sys.color.ohos_id_color_text_primary'))
+          Text(`共 ${this.taskList.length} 项 · 待完成 ${this.pendingCount} 项`)
+            .fontSize(14)
+            .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
 
-      Row({ space: 12 }) {
-        TextInput({ placeholder: '添加新的待办…', text: this.inputText })
-          .layoutWeight(1)
-          .height(44)
-          .borderRadius(22)
-          .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
-          .placeholderColor($r('sys.color.ohos_id_color_text_hint'))
-          .fontColor($r('sys.color.ohos_id_color_text_primary'))
-          .onChange((value: string) => {
-            this.inputText = value;
-          })
-          .onSubmit((enterKey: EnterKeyType) => {
-            this.addTask();
-          })
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.plus'))
             .fontSize(20)
@@ -516,75 +341,12 @@ struct Index {
         .height(44)
         .backgroundColor(BRAND_COLOR)
         .onClick(() => {
-          this.addTask();
+          this.navPathStack.pushPathByName('todoCreate', '');
         })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .padding({ left: 20, right: 20 })
-
-      Row({ space: 6 }) {
-        SymbolGlyph($r('sys.symbol.clock'))
-          .fontSize(16)
-          .fontColor([$r('sys.color.ohos_id_color_text_secondary')])
-        if (this.newTaskReminderTime > 0) {
-          Text(`提醒：${formatReminderTime(this.newTaskReminderTime)}`)
-            .fontSize(13)
-            .fontColor(BRAND_COLOR)
-            .onClick(() => {
-              this.showReminderDateTimePicker();
-            })
-          Text('移除')
-            .fontSize(13)
-            .fontColor($r('sys.color.ohos_id_color_text_secondary'))
-            .onClick(() => {
-              this.newTaskReminderTime = 0;
-            })
-        } else {
-          Text('设置提醒时间')
-            .fontSize(13)
-            .fontColor($r('sys.color.ohos_id_color_text_secondary'))
-            .onClick(() => {
-              this.showReminderDateTimePicker();
-            })
-        }
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: 20, right: 20, top: 8 })
-
-      Row({ space: 6 }) {
-        SymbolGlyph($r('sys.symbol.square_and_pencil'))
-          .fontSize(16)
-          .fontColor([$r('sys.color.ohos_id_color_text_secondary')])
-        if (this.newTaskNote.length > 0) {
-          Text(`备注：${this.newTaskNote}`)
-            .fontSize(13)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-            .fontColor(BRAND_COLOR)
-            .onClick(() => {
-              this.openNoteDialog(-1);
-            })
-          Text('移除')
-            .fontSize(13)
-            .fontColor($r('sys.color.ohos_id_color_text_secondary'))
-            .onClick(() => {
-              this.newTaskNote = '';
-            })
-        } else {
-          Text('添加备注')
-            .fontSize(13)
-            .fontColor($r('sys.color.ohos_id_color_text_secondary'))
-            .onClick(() => {
-              this.openNoteDialog(-1);
-            })
-        }
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: 20, right: 20, top: 6 })
+      .padding({ left: 20, right: 20, top: 16, bottom: 12 })
 
       Row({ space: 8 }) {
         TodoFilterChip({
