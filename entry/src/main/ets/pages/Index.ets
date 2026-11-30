@@ -119,6 +119,7 @@ struct Index {
   @State noteDialogText: string = '';
   private noteEditingTaskId: number = -1;
   private noteDialogBackup: string = '';
+  private listScroller: Scroller = new Scroller();
   navPathStack: NavPathStack = new NavPathStack();
   noteDialogController: CustomDialogController = new CustomDialogController({
     builder: NoteEditDialog({
@@ -215,22 +216,36 @@ struct Index {
       if (current.id === task.id) {
         toggledTask = new TodoTask(current.id, current.title, !current.isDone, current.createTime,
           current.reminderTime, 0, current.note);
-        updatedList.push(toggledTask);
       } else {
         updatedList.push(current);
       }
     }
-    this.taskList = updatedList;
-    this.refreshView();
-    this.persistTasks();
     if (toggledTask === null) {
       return;
     }
     if (toggledTask.isDone) {
+      updatedList.push(toggledTask);
+    } else {
+      updatedList.unshift(toggledTask);
+    }
+    this.taskList = updatedList;
+    this.refreshView();
+    this.persistTasks();
+    if (toggledTask.isDone) {
       this.cancelTaskReminder(task);
+      this.scrollListToBottom();
     } else {
       this.scheduleReminderForTask(toggledTask);
     }
+  }
+
+  private scrollListToBottom(): void {
+    if (this.filterType !== TodoFilter.ALL || this.visibleTasks.length === 0) {
+      return;
+    }
+    setTimeout(() => {
+      this.listScroller.scrollToIndex(this.visibleTasks.length - 1, true);
+    }, 50);
   }
 
   private deleteTask(task: TodoTask): void {
@@ -616,7 +631,7 @@ struct Index {
       if (this.visibleTasks.length === 0) {
         this.EmptyStateBuilder()
       } else {
-        List({ space: 10 }) {
+        List({ space: 10, scroller: this.listScroller }) {
           ForEach(this.visibleTasks, (task: TodoTask) => {
             ListItem() {
               this.TodoItemRowBuilder(task)
