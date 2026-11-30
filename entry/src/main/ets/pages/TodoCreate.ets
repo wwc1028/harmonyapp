@@ -2,6 +2,9 @@ import { TodoTask, nextTodoId, formatReminderTime } from '../model/TodoTask';
 import { TodoStore } from '../common/TodoStore';
 
 const BRAND_COLOR: string = '#007DFF';
+const DELETE_COLOR: string = '#E84026';
+const CARD_SHADOW_COLOR: string = 'rgba(0, 0, 0, 0.05)';
+const BUTTON_SHADOW_COLOR: string = 'rgba(0, 125, 255, 0.28)';
 
 @Builder
 export function todoCreateBuilder(): void {
@@ -65,9 +68,9 @@ struct TodoCreate {
   @Builder
   SectionLabelBuilder(sectionTitle: string) {
     Text(sectionTitle)
-      .fontSize(15)
+      .fontSize(13)
       .fontWeight(FontWeight.Medium)
-      .fontColor($r('sys.color.ohos_id_color_text_primary'))
+      .fontColor($r('sys.color.ohos_id_color_text_secondary'))
   }
 
   build() {
@@ -77,12 +80,13 @@ struct TodoCreate {
           Column({ space: 10 }) {
             this.SectionLabelBuilder('标题')
             TextInput({ placeholder: '输入待办标题', text: this.titleText })
-              .height(44)
+              .height(46)
               .fontSize(15)
               .fontColor($r('sys.color.ohos_id_color_text_primary'))
               .placeholderColor($r('sys.color.ohos_id_color_text_hint'))
               .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
-              .borderRadius(10)
+              .borderRadius(12)
+              .padding({ left: 14, right: 14 })
               .onChange((value: string) => {
                 this.titleText = value;
               })
@@ -92,9 +96,10 @@ struct TodoCreate {
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
-          .padding(16)
-          .borderRadius(12)
+          .padding(18)
+          .borderRadius(16)
           .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+          .shadow({ radius: 8, color: CARD_SHADOW_COLOR, offsetY: 2 })
 
           Column({ space: 10 }) {
             this.SectionLabelBuilder('备注')
@@ -105,18 +110,20 @@ struct TodoCreate {
               .fontColor($r('sys.color.ohos_id_color_text_primary'))
               .placeholderColor($r('sys.color.ohos_id_color_text_hint'))
               .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
-              .borderRadius(10)
+              .borderRadius(12)
+              .padding(14)
               .onChange((value: string) => {
                 this.noteText = value;
               })
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
-          .padding(16)
-          .borderRadius(12)
+          .padding(18)
+          .borderRadius(16)
           .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+          .shadow({ radius: 8, color: CARD_SHADOW_COLOR, offsetY: 2 })
 
-          Column({ space: 10 }) {
+          Column({ space: 12 }) {
             this.SectionLabelBuilder('提醒时间')
             if (this.reminderTime > 0) {
               Row({ space: 8 }) {
@@ -125,6 +132,7 @@ struct TodoCreate {
                   .fontColor([BRAND_COLOR])
                 Text(formatReminderTime(this.reminderTime))
                   .fontSize(16)
+                  .fontWeight(FontWeight.Medium)
                   .fontColor(BRAND_COLOR)
                   .layoutWeight(1)
               }
@@ -146,20 +154,22 @@ struct TodoCreate {
             Row({ space: 10 }) {
               Button(this.reminderTime > 0 ? '修改时间' : '设置提醒时间')
                 .layoutWeight(1)
-                .height(38)
+                .height(40)
                 .fontSize(14)
                 .fontColor(Color.White)
                 .backgroundColor(BRAND_COLOR)
+                .borderRadius(20)
                 .onClick(() => {
                   this.showReminderPicker();
                 })
               if (this.reminderTime > 0) {
                 Button('移除提醒')
                   .layoutWeight(1)
-                  .height(38)
+                  .height(40)
                   .fontSize(14)
-                  .fontColor('#E84026')
+                  .fontColor(DELETE_COLOR)
                   .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+                  .borderRadius(20)
                   .onClick(() => {
                     this.reminderTime = 0;
                   })
@@ -169,17 +179,21 @@ struct TodoCreate {
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
-          .padding(16)
-          .borderRadius(12)
+          .padding(18)
+          .borderRadius(16)
           .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+          .shadow({ radius: 8, color: CARD_SHADOW_COLOR, offsetY: 2 })
 
           Button('添加待办')
             .width('100%')
-            .height(46)
+            .height(48)
             .fontSize(16)
+            .fontWeight(FontWeight.Medium)
             .fontColor(Color.White)
             .backgroundColor(BRAND_COLOR)
-            .margin({ top: 6 })
+            .borderRadius(24)
+            .margin({ top: 8 })
+            .shadow({ radius: 12, color: BUTTON_SHADOW_COLOR, offsetY: 5 })
             .onClick(() => {
               this.addNewTask();
             })

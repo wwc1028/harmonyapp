@@ -7,6 +7,8 @@ const LOG_DOMAIN: number = 0xD100;
 const LOG_TAG: string = 'TodoDetail';
 const BRAND_COLOR: string = '#007DFF';
 const DELETE_COLOR: string = '#E84026';
+const CARD_SHADOW_COLOR: string = 'rgba(0, 0, 0, 0.05)';
+const BUTTON_SHADOW_COLOR: string = 'rgba(0, 125, 255, 0.28)';
 
 @Builder
 export function todoDetailBuilder(): void {
@@ -137,23 +139,24 @@ struct TodoDetail {
   @Builder
   SectionLabelBuilder(sectionTitle: string) {
     Text(sectionTitle)
-      .fontSize(15)
+      .fontSize(13)
       .fontWeight(FontWeight.Medium)
-      .fontColor($r('sys.color.ohos_id_color_text_primary'))
+      .fontColor($r('sys.color.ohos_id_color_text_secondary'))
   }
 
   @Builder
   TitleCardBuilder() {
-    Column({ space: 8 }) {
+    Column({ space: 10 }) {
       Text(this.taskDone ? '已完成' : '进行中')
         .fontSize(12)
+        .fontWeight(FontWeight.Medium)
         .fontColor(this.taskDone ? $r('sys.color.ohos_id_color_text_hint') : BRAND_COLOR)
-        .padding({ left: 10, right: 10, top: 3, bottom: 3 })
-        .borderRadius(10)
+        .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+        .borderRadius(12)
         .backgroundColor(this.taskDone ? $r('sys.color.ohos_id_color_sub_background') : '#1A007DFF')
       if (this.taskDone) {
         Text(this.taskTitle)
-          .fontSize(22)
+          .fontSize(24)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('sys.color.ohos_id_color_text_hint'))
           .decoration({
@@ -162,7 +165,7 @@ struct TodoDetail {
           })
       } else {
         Text(this.taskTitle)
-          .fontSize(22)
+          .fontSize(24)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('sys.color.ohos_id_color_text_primary'))
       }
@@ -174,9 +177,10 @@ struct TodoDetail {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding(16)
-    .borderRadius(12)
+    .padding(18)
+    .borderRadius(16)
     .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+    .shadow({ radius: 8, color: CARD_SHADOW_COLOR, offsetY: 2 })
   }
 
   @Builder
@@ -190,21 +194,23 @@ struct TodoDetail {
         .fontColor($r('sys.color.ohos_id_color_text_primary'))
         .placeholderColor($r('sys.color.ohos_id_color_text_hint'))
         .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
-        .borderRadius(10)
+        .borderRadius(12)
+        .padding(14)
         .onChange((value: string) => {
           this.noteText = value;
         })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding(16)
-    .borderRadius(12)
+    .padding(18)
+    .borderRadius(16)
     .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+    .shadow({ radius: 8, color: CARD_SHADOW_COLOR, offsetY: 2 })
   }
 
   @Builder
   ReminderCardBuilder() {
-    Column({ space: 10 }) {
+    Column({ space: 12 }) {
       this.SectionLabelBuilder('提醒时间')
       if (this.reminderTime > 0) {
         Row({ space: 8 }) {
@@ -213,6 +219,7 @@ struct TodoDetail {
             .fontColor([BRAND_COLOR])
           Text(formatReminderTime(this.reminderTime))
             .fontSize(16)
+            .fontWeight(FontWeight.Medium)
             .fontColor(BRAND_COLOR)
             .layoutWeight(1)
         }
@@ -234,20 +241,22 @@ struct TodoDetail {
       Row({ space: 10 }) {
         Button(this.reminderTime > 0 ? '修改时间' : '设置提醒时间')
           .layoutWeight(1)
-          .height(38)
+          .height(40)
           .fontSize(14)
           .fontColor(Color.White)
           .backgroundColor(BRAND_COLOR)
+          .borderRadius(20)
           .onClick(() => {
             this.showReminderPicker();
           })
         if (this.reminderTime > 0) {
           Button('移除提醒')
             .layoutWeight(1)
-            .height(38)
+            .height(40)
             .fontSize(14)
             .fontColor(DELETE_COLOR)
             .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+            .borderRadius(20)
             .onClick(() => {
               this.reminderTime = 0;
             })
@@ -257,9 +266,10 @@ struct TodoDetail {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding(16)
-    .borderRadius(12)
+    .padding(18)
+    .borderRadius(16)
     .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
+    .shadow({ radius: 8, color: CARD_SHADOW_COLOR, offsetY: 2 })
   }
 
   build() {
@@ -272,11 +282,14 @@ struct TodoDetail {
             this.ReminderCardBuilder()
             Button('保存修改')
               .width('100%')
-              .height(46)
+              .height(48)
               .fontSize(16)
+              .fontWeight(FontWeight.Medium)
               .fontColor(Color.White)
               .backgroundColor(BRAND_COLOR)
-              .margin({ top: 6 })
+              .borderRadius(24)
+              .margin({ top: 8 })
+              .shadow({ radius: 12, color: BUTTON_SHADOW_COLOR, offsetY: 5 })
               .onClick(() => {
                 this.saveChanges();
               })
@@ -290,10 +303,17 @@ struct TodoDetail {
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       } else {
-        Column({ space: 12 }) {
-          SymbolGlyph($r('sys.symbol.exclamationmark_circle'))
-            .fontSize(56)
-            .fontColor([$r('sys.color.ohos_id_color_text_hint')])
+        Column({ space: 14 }) {
+          Column() {
+            SymbolGlyph($r('sys.symbol.exclamationmark_circle'))
+              .fontSize(40)
+              .fontColor([$r('sys.color.ohos_id_color_text_hint')])
+          }
+          .width(88)
+          .height(88)
+          .borderRadius(44)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
           Text('待办不存在或已被删除')
             .fontSize(15)
             .fontColor($r('sys.color.ohos_id_color_text_secondary'))

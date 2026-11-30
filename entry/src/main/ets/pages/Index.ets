@@ -8,6 +8,8 @@ const LOG_DOMAIN: number = 0xD100;
 const LOG_TAG: string = 'TodoIndex';
 const BRAND_COLOR: string = '#007DFF';
 const DELETE_COLOR: string = '#E84026';
+const CARD_SHADOW_COLOR: string = 'rgba(0, 0, 0, 0.05)';
+const BANNER_SHADOW_COLOR: string = 'rgba(0, 101, 255, 0.18)';
 
 @Component
 struct TodoFilterChip {
@@ -18,28 +20,17 @@ struct TodoFilterChip {
   onChipClicked: (filter: TodoFilter) => void = (filter: TodoFilter) => {};
 
   build() {
-    if (this.chipSelected) {
-      Text(`${this.chipLabel} ${this.chipCount}`)
-        .fontSize(14)
-        .fontColor(Color.White)
-        .fontWeight(FontWeight.Medium)
-        .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-        .borderRadius(16)
-        .backgroundColor(BRAND_COLOR)
-        .onClick(() => {
-          this.onChipClicked(this.chipFilter);
-        })
-    } else {
-      Text(`${this.chipLabel} ${this.chipCount}`)
-        .fontSize(14)
-        .fontColor($r('sys.color.ohos_id_color_text_secondary'))
-        .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-        .borderRadius(16)
-        .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
-        .onClick(() => {
-          this.onChipClicked(this.chipFilter);
-        })
-    }
+    Text(`${this.chipLabel} ${this.chipCount}`)
+      .fontSize(13)
+      .fontWeight(this.chipSelected ? FontWeight.Bold : FontWeight.Normal)
+      .fontColor(this.chipSelected ? Color.White : $r('sys.color.ohos_id_color_text_secondary'))
+      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      .borderRadius(18)
+      .backgroundColor(this.chipSelected ? BRAND_COLOR : $r('sys.color.ohos_id_color_sub_background'))
+      .animation({ duration: 200, curve: Curve.EaseOut })
+      .onClick(() => {
+        this.onChipClicked(this.chipFilter);
+      })
   }
 }
 
@@ -52,10 +43,15 @@ struct Index {
   @State filterType: TodoFilter = TodoFilter.ALL;
   @State pendingCount: number = 0;
   @State doneCount: number = 0;
+  @State donePercent: number = 0;
+  @State todayLabel: string = '';
   private listScroller: Scroller = new Scroller();
   navPathStack: NavPathStack = new NavPathStack();
 
   aboutToAppear(): void {
+    const weekDays: string[] = ['日', '一', '二', '三', '四', '五', '六'];
+    const nowDate = new Date();
+    this.todayLabel = `${nowDate.getMonth() + 1}月${nowDate.getDate()}日 星期${weekDays[nowDate.getDay()]}`;
     this.loadTasks().then((): void => {
       this.repairCalendarReminders();
     });
@@ -86,6 +82,8 @@ struct Index {
     }
     this.pendingCount = pendingTotal;
     this.doneCount = doneTotal;
+    const totalCount: number = this.taskList.length;
+    this.donePercent = totalCount > 0 ? Math.round(doneTotal * 100 / totalCount) : 0;
     const visibleList: TodoTask[] = [];
     for (let index = 0; index < this.taskList.length; index++) {
       const current: TodoTask = this.taskList[index];
@@ -213,18 +211,68 @@ struct Index {
   }
 
   @Builder
+  ProgressBannerBuilder() {
+    Row({ space: 16 }) {
+      Column({ space: 6 }) {
+        Text('完成进度')
+          .fontSize(13)
+          .fontColor('rgba(255, 255, 255, 0.85)')
+        Row({ space: 2 }) {
+          Text(`${this.donePercent}`)
+            .fontSize(32)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Color.White)
+          Text('%')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('rgba(255, 255, 255, 0.85)')
+            .margin({ bottom: 5 })
+        }
+        .alignItems(VerticalAlign.Bottom)
+        Text(`待完成 ${this.pendingCount} 项 · 已完成 ${this.doneCount} 项`)
+          .fontSize(12)
+          .fontColor('rgba(255, 255, 255, 0.8)')
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+
+      Stack() {
+        Progress({ value: this.donePercent, total: 100, type: ProgressType.Ring })
+          .width(64)
+          .height(64)
+          .color(Color.White)
+          .backgroundColor('rgba(255, 255, 255, 0.25)')
+          .style({ strokeWidth: 6 })
+        if (this.donePercent >= 100) {
+          SymbolGlyph($r('sys.symbol.checkmark'))
+            .fontSize(26)
+            .fontColor([Color.White])
+        }
+      }
+    }
+    .width('100%')
+    .padding({ left: 20, right: 20, top: 18, bottom: 18 })
+    .borderRadius(20)
+    .linearGradient({
+      angle: 160,
+      colors: [['#5B9BFF', 0], ['#007DFF', 0.55], ['#0A5BD3', 1]]
+    })
+    .shadow({ radius: 16, color: BANNER_SHADOW_COLOR, offsetY: 8 })
+  }
+
+  @Builder
   TodoItemRowBuilder(task: TodoTask) {
     Row({ space: 12 }) {
       Checkbox()
         .select(task.isDone)
         .shape(CheckBoxShape.CIRCLE)
         .selectedColor(BRAND_COLOR)
-        .width(24)
-        .height(24)
+        .width(22)
+        .height(22)
         .onChange((value: boolean) => {
           this.toggleTask(task);
         })
-      Column({ space: 4 }) {
+      Column({ space: 5 }) {
         if (task.isDone) {
           Text(task.title)
             .fontSize(16)
@@ -238,6 +286,7 @@ struct Index {
         } else {
           Text(task.title)
             .fontSize(16)
+            .fontWeight(FontWeight.Medium)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .fontColor($r('sys.color.ohos_id_color_text_primary'))
@@ -252,12 +301,15 @@ struct Index {
         if (task.reminderTime > 0) {
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.clock'))
-              .fontSize(14)
+              .fontSize(12)
               .fontColor([BRAND_COLOR])
             Text(formatReminderTime(task.reminderTime))
               .fontSize(12)
               .fontColor(BRAND_COLOR)
           }
+          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+          .borderRadius(10)
+          .backgroundColor('#1A007DFF')
           .alignItems(VerticalAlign.Center)
         }
       }
@@ -269,9 +321,10 @@ struct Index {
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-    .borderRadius(12)
+    .borderRadius(16)
     .backgroundColor($r('sys.color.ohos_id_color_card_bg'))
     .alignItems(VerticalAlign.Center)
+    .shadow({ radius: 8, color: CARD_SHADOW_COLOR, offsetY: 2 })
   }
 
   @Builder
@@ -284,7 +337,7 @@ struct Index {
     .width(48)
     .height(48)
     .backgroundColor(DELETE_COLOR)
-    .borderRadius(12)
+    .borderRadius(14)
     .margin({ left: 8 })
     .onClick(() => {
       this.deleteTask(task);
@@ -293,13 +346,20 @@ struct Index {
 
   @Builder
   EmptyStateBuilder() {
-    Column({ space: 12 }) {
-      SymbolGlyph($r('sys.symbol.list_checkmark'))
-        .fontSize(64)
-        .fontColor([$r('sys.color.ohos_id_color_text_hint')])
+    Column({ space: 14 }) {
+      Column() {
+        SymbolGlyph($r('sys.symbol.list_checkmark'))
+          .fontSize(42)
+          .fontColor([BRAND_COLOR])
+      }
+      .width(88)
+      .height(88)
+      .borderRadius(44)
+      .justifyContent(FlexAlign.Center)
+      .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
       if (this.taskList.length === 0) {
         Text('还没有待办事项')
-          .fontSize(16)
+          .fontSize(17)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('sys.color.ohos_id_color_text_secondary'))
         Text('点击右上角 + 添加你的第一个待办吧')
@@ -320,33 +380,38 @@ struct Index {
     Navigation(this.navPathStack) {
       Column() {
       Row() {
-        Column({ space: 4 }) {
-          Text('待办事项')
-            .fontSize(28)
+        Column({ space: 3 }) {
+          Text('待办清单')
+            .fontSize(30)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('sys.color.ohos_id_color_text_primary'))
-          Text(`共 ${this.taskList.length} 项 · 待完成 ${this.pendingCount} 项`)
-            .fontSize(14)
-            .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+          if (this.todayLabel.length > 0) {
+            Text(this.todayLabel)
+              .fontSize(13)
+              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+          }
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.plus'))
-            .fontSize(20)
+            .fontSize(22)
             .fontColor([Color.White])
         }
-        .width(44)
-        .height(44)
+        .width(46)
+        .height(46)
         .backgroundColor(BRAND_COLOR)
+        .shadow({ radius: 12, color: 'rgba(0, 125, 255, 0.3)', offsetY: 5 })
         .onClick(() => {
           this.navPathStack.pushPathByName('todoCreate', '');
         })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+      .padding({ top: 20, bottom: 14 })
+
+      this.ProgressBannerBuilder()
 
       Row({ space: 8 }) {
         TodoFilterChip({
@@ -378,22 +443,31 @@ struct Index {
         })
         Blank()
         if (this.doneCount > 0) {
-          Text('清除已完成')
-            .fontSize(13)
-            .fontColor($r('sys.color.ohos_id_color_text_secondary'))
-            .onClick(() => {
-              this.clearDoneTasks();
-            })
+          Row({ space: 4 }) {
+            SymbolGlyph($r('sys.symbol.trash'))
+              .fontSize(13)
+              .fontColor([$r('sys.color.ohos_id_color_text_secondary')])
+            Text('清除已完成')
+              .fontSize(13)
+              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+          }
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .borderRadius(14)
+          .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+          .alignItems(VerticalAlign.Center)
+          .onClick(() => {
+            this.clearDoneTasks();
+          })
         }
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .padding({ left: 20, right: 20, top: 12, bottom: 8 })
+      .padding({ top: 14, bottom: 10 })
 
       if (this.visibleTasks.length === 0) {
         this.EmptyStateBuilder()
       } else {
-        List({ space: 10, scroller: this.listScroller }) {
+        List({ space: 12, scroller: this.listScroller }) {
           ForEach(this.visibleTasks, (task: TodoTask) => {
             ListItem() {
               this.TodoItemRowBuilder(task)
@@ -412,14 +486,14 @@ struct Index {
         }
         .layoutWeight(1)
         .width('100%')
-        .padding({ left: 20, right: 20, top: 4, bottom: 16 })
+        .padding({ top: 2, bottom: 16 })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('sys.color.ohos_id_color_background'))
+    .padding({ left: 20, right: 20 })
     }
     .hideTitleBar(true)
     .width('100%')
